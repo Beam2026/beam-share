@@ -144,6 +144,41 @@ in it: mouse buttons, keys (and any key repeat), and each controller is set back
 The config file keeps Beam's settings; Beam sets the live values again at the start and end of
 every session, so a change never outlives the session it was made in.
 
+## S9 — Sunshine never shares a port, 2026-10-25
+
+`reuse_address = false` for the HTTPS, HTTP and web UI servers (`src/nvhttp.cpp`,
+`src/confighttp.cpp`) and the RTSP acceptor (`src/rtsp.cpp`).
+
+Upstream binds with `SO_REUSEADDR`, which on Windows lets a second listener bind a port another one
+already holds; connections then reach either. Beam found a PowerShell listener on 48989 that did not
+stop a session (Beam's backlog D6). Without it the bind fails and Sunshine stops with a fatal line
+naming the port. Checked live: with 39989 held, `Couldn't start http server ... Only one usage of
+each socket address`.
+
+`SO_EXCLUSIVEADDRUSE`, which Beam's agents use, would also stop a *later* listener taking the port
+over, but Windows then refuses to rebind a port that has connections in TIME_WAIT -- a restart of
+Sunshine right after a session could fail for minutes. Not taken.
+
+## S10 — The host decides whether it keeps its sound, 2026-10-25
+
+`beam_host_audio` in `src/config.cpp`, applied by `beam_host_audio` in `src/nvhttp.cpp`; test in
+`tests/unit/test_http_pairing.cpp`.
+
+Upstream lets the client decide, with `localAudioPlayMode` on `/launch`: 0 moves the host's sound to
+a virtual speaker so only the client hears it. Whether the host goes quiet is the host's choice, so
+`beam_host_audio = enabled` or `disabled` overrides whatever the client asks. Unset, the client
+decides, as upstream.
+
+## S11 — The displays, as `output_name` names them, 2026-10-25
+
+`GET /api/beam/displays` in `src/confighttp.cpp`.
+
+`output_name` takes a display's device ID, a GUID the display library derives that no Windows tool
+prints -- `dxgi-info` gives `\\.\DISPLAY1`, which is not it. The route lists every display with
+its ID, Windows name, friendly name, whether it is primary, and its mode when it is on, so Beam's
+display picker offers them in the form the key takes. Checked live:
+`{"id":"{4b140592-...}","name":"\\\\.\\DISPLAY1","primary":true,"width":1920,"height":1080,...}`.
+
 ## Test builds
 
 Each patch is tried as a pre-release tagged `beam-dev` -- replaced every time, with
@@ -152,8 +187,8 @@ release. Beam fetches one with `node scripts/fetch-engines.mjs --dev sunshine`.
 
 ## Building on Windows
 
-Upstream's `docs/building.md` applies, with MSYS2 UCRT64. Three things it leaves out, each of which
-fails the configure step:
+Upstream's `docs/building.md` applies, with MSYS2 UCRT64. What it leaves out, each of which fails
+the build:
 
 - **Run `pacman -Syu` first, really.** The prebuilt FFmpeg from `build-deps` links x264/x265 built
   against a newer MinGW runtime; on an older one the final link fails with `undefined reference to
@@ -163,7 +198,18 @@ fails the configure step:
   Export `PROCESSOR_ARCHITECTURE=AMD64` and delete `build/` after a failed download.
 - **Native Node.js must be on `PATH`** inside the MSYS2 shell, and **WiX needs a .NET SDK.** Beam
   ships the portable zip, not the MSI, so `-DCMAKE_IGNORE_PATH="C:/Program Files/dotnet"` lets WiX
-  skip itself.
+  skip itself. If CMake finds MSYS2's own `npm` first, the web UI step dies with exit code
+  `3221225781` (a DLL not found, as `cmd.exe` runs it): pass `-DNPM="C:/Program Files/nodejs/npm.cmd"`.
+- **OpenSSL 3, not 4.** MSYS2 moved to OpenSSL 4.1 in November 2026, which makes `ASN1_BIT_STRING`
+  opaque, and upstream's `src/crypto.cpp` at this base no longer compiles. Releases are built against
+  3.x: `pacman -U https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-openssl-3.6.5-1-any.pkg.tar.zst`,
+  then `IgnorePkg = mingw-w64-ucrt-x86_64-openssl` in `/etc/pacman.conf` so `pacman -Syu` keeps it.
+  Rebasing onto an upstream that builds with OpenSSL 4 removes this step.
+- **`-DBUILD_DOCS=OFF`**, unless Doxygen and Graphviz are installed: the docs are on by default and
+  configure stops without them. The portable zip does not carry them.
+- **Stamp the version with Windows' git**: `-DGIT_EXECUTABLE="C:/Program Files/Git/cmd/git.exe"`.
+  MSYS2's git does not read Windows git's `core.autocrlf`, sees every CRLF file as modified, and the
+  build calls itself `-dirty` on a clean tree.
 
 A release build matches upstream's CI (`ci-windows.yml`): `-DSUNSHINE_ASSETS_DIR=assets`, then
 `cpack -G ZIP` in `build/`.
