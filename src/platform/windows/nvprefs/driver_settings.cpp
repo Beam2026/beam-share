@@ -10,8 +10,10 @@
 
 namespace {
 
-  const auto sunshine_application_profile_name = L"SunshineStream";
-  const auto sunshine_application_path = L"sunshine.exe";
+  // BEAM (S12): the exe is beam-share.exe, and its profile is its own, so a Sunshine the user
+  // installed keeps its profile untouched and this one still gets the high-power P-state.
+  const auto sunshine_application_profile_name = L"BeamShare";
+  const auto sunshine_application_path = L"beam-share.exe";
 
   void nvapi_error_message(NvAPI_Status status) {
     NvAPI_ShortString message = {};

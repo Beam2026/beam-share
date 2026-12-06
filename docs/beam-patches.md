@@ -179,6 +179,23 @@ its ID, Windows name, friendly name, whether it is primary, and its mode when it
 display picker offers them in the form the key takes. Checked live:
 `{"id":"{4b140592-...}","name":"\\\\.\\DISPLAY1","primary":true,"width":1920,"height":1080,...}`.
 
+## S12 — Beam's name on the exe, 2026-12-07
+
+`cmake/targets/windows.cmake`, `cmake/compile_definitions/windows.cmake`,
+`src/platform/windows/windows.rc`, `src/platform/windows/nvprefs/driver_settings.cpp`, and
+`beam.ico` (Beam's prism, the file beam-view builds with).
+
+The exe is `beam-share.exe` (the target keeps upstream's name, `sunshine`; only its `OUTPUT_NAME`
+changes, so `install(TARGETS ...)` and the portable zip follow). Its version information says
+**Beam share** -- the name Task Manager shows for the process -- from **Beam**, with the GPL-3
+modification notice in the copyright field, and it wears Beam's icon. Together with
+`system_tray = disabled`, nothing on screen or in Task Manager says Sunshine during a session.
+
+The NVIDIA driver profile that keeps the GPU at full power while capturing named its program by
+file name, `sunshine.exe`, so the rename would have quietly dropped it. It now names
+`beam-share.exe`, under its own profile name, `BeamShare`, rather than upstream's `SunshineStream`:
+a Sunshine the user installed keeps its profile untouched, as it keeps its ports.
+
 ## Test builds
 
 Each patch is tried as a pre-release tagged `beam-dev` -- replaced every time, with
